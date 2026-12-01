@@ -2,6 +2,7 @@ import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/cor
 
 import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { take } from 'rxjs';
 import { CustomerService } from '../../services/customer.service';
 import { Customer } from '../../models/customer.model';
 
@@ -245,7 +246,7 @@ export class CustomerFormComponent implements OnInit {
       this.isEditMode = true;
       this.customerId = id;
       this.loading = true;
-      this.customerService.getCustomer(id).subscribe(customer => {
+      this.customerService.getCustomer(id).pipe(take(1)).subscribe(customer => {
         if (customer) {
           this.form.patchValue({
             companyName: customer.companyName,

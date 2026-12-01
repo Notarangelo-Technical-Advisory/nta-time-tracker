@@ -1,9 +1,7 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { take } from 'rxjs';
 import { CustomerFormComponent } from './customer-form.component';
-import { CustomerService } from '../../services/customer.service';
 import {
   EmulatorApp, clearEmulators, createEmulatorApp, listDocuments, provideEmulator, seedDocument, signInAs, waitFor
 } from '../../../testing/emulator-testing';
@@ -24,11 +22,6 @@ describe('CustomerFormComponent', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap(customerId ? { id: customerId } : {}) } } },
       ],
     }).compileComponents();
-    // The form keeps its customer listener open after the page closes, which errors
-    // when the emulator app shuts down. Read the customer once in these tests.
-    const customers = TestBed.inject(CustomerService);
-    const getCustomer = customers.getCustomer.bind(customers);
-    spyOn(customers, 'getCustomer').and.callFake((id: string) => getCustomer(id).pipe(take(1)));
     fixture = TestBed.createComponent(CustomerFormComponent);
     fixture.detectChanges();
     return fixture;
