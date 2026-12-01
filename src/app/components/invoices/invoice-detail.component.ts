@@ -2,7 +2,7 @@ import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/cor
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { take } from 'rxjs';
-import { formatDate } from '../../shared/format';
+import { exportFileName, formatDate } from '../../shared/format';
 import { InvoiceService, ReopenBlocker } from '../../services/invoice.service';
 import { CustomerService } from '../../services/customer.service';
 import { Invoice, InvoiceLineItem } from '../../models/invoice.model';
@@ -525,6 +525,7 @@ export class InvoiceDetailComponent implements OnInit {
 
   invoice: Invoice | null = null;
   customerAddress = '';
+  customerShortName = '';
   loading = true;
   showCancelConfirm = false;
   cancelling = false;
@@ -572,13 +573,16 @@ export class InvoiceDetailComponent implements OnInit {
     }
   }
 
-  // The address lives on the customer record, so the invoice looks it up when it opens.
-  // If the lookup fails, the invoice still shows without an address.
+  // The address and short name live on the customer record, so the invoice looks them up when it opens.
+  // If the lookup fails, the invoice still shows without an address, and the file name has no short name.
   private loadCustomerAddress(customerId: string): void {
     if (!customerId) return;
     this.customerService.getCustomer(customerId).pipe(take(1)).subscribe({
-      next: customer => { this.customerAddress = customer?.address?.trim() || ''; },
-      error: () => { this.customerAddress = ''; }
+      next: customer => {
+        this.customerAddress = customer?.address?.trim() || '';
+        this.customerShortName = customer?.shortName?.trim() || '';
+      },
+      error: () => { this.customerAddress = ''; this.customerShortName = ''; }
     });
   }
 
@@ -775,6 +779,6 @@ export class InvoiceDetailComponent implements OnInit {
       doc.text(invoice.notes, 14, finalY + 7, { maxWidth: 180 });
     }
 
-    doc.save(`${invoice.invoiceNumber}.pdf`);
+    doc.save(exportFileName(this.customerShortName, `${invoice.invoiceNumber}.pdf`));
   }
 }

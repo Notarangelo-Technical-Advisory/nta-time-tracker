@@ -1,11 +1,12 @@
 import { Component, DestroyRef, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { switchMap, tap } from 'rxjs';
+import { switchMap, take, tap } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
-import { formatDate } from '../../shared/format';
+import { exportFileName, formatDate } from '../../shared/format';
 import { StatusReportService } from '../../services/status-report.service';
+import { CustomerService } from '../../services/customer.service';
 import { TimeEntryService } from '../../services/time-entry.service';
 import { StatusReport, StatusReportSection } from '../../models/status-report.model';
 
@@ -412,6 +413,7 @@ import { StatusReport, StatusReportSection } from '../../models/status-report.mo
 export class StatusReportDetailComponent implements OnInit {
   private statusReportService = inject(StatusReportService);
   private timeEntryService = inject(TimeEntryService);
+  private customerService = inject(CustomerService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
@@ -421,6 +423,8 @@ export class StatusReportDetailComponent implements OnInit {
   exportingPDF = false;
   exportingDOCX = false;
   avgHoursPerWeek: number | null = null;
+  customerShortName = '';
+  private customerLoaded = false;
 
   editKey: string | null = null;
   editValue = '';
@@ -435,6 +439,7 @@ export class StatusReportDetailComponent implements OnInit {
       tap(report => {
         this.report = report;
         this.loading = false;
+        this.loadCustomerShortName(report.customerId);
       }),
       switchMap(report => this.timeEntryService.getTimeEntriesByCustomer(report.customerId)),
       takeUntilDestroyed(this.destroyRef)
@@ -447,6 +452,17 @@ export class StatusReportDetailComponent implements OnInit {
       if (weeksElapsed < 1) return;
       const totalHours = entries.reduce((s, e) => s + e.durationHours, 0);
       this.avgHoursPerWeek = Math.round((totalHours / weeksElapsed) * 10) / 10;
+    });
+  }
+
+  // The short name lives on the customer record, so the report looks it up once when it opens.
+  // If the lookup fails, the short name stays empty and the file names have no prefix.
+  private loadCustomerShortName(customerId: string): void {
+    if (this.customerLoaded || !customerId) return;
+    this.customerLoaded = true;
+    this.customerService.getCustomer(customerId).pipe(take(1)).subscribe({
+      next: customer => { this.customerShortName = customer?.shortName?.trim() || ''; },
+      error: () => { this.customerShortName = ''; }
     });
   }
 
@@ -649,7 +665,7 @@ export class StatusReportDetailComponent implements OnInit {
       yPos += 10;
     }
 
-    doc.save(`${report.reportNumber}.pdf`);
+    doc.save(exportFileName(this.customerShortName, `${report.reportNumber}.pdf`));
   }
 
   private async exportDOCX(report: StatusReport): Promise<void> {
@@ -764,7 +780,7 @@ export class StatusReportDetailComponent implements OnInit {
     const url = URL.createObjectURL(blob);
     const a = Object.assign(document.createElement('a'), {
       href: url,
-      download: `${report.reportNumber}.docx`
+      download: exportFileName(this.customerShortName, `${report.reportNumber}.docx`)
     });
     document.body.appendChild(a);
     a.click();

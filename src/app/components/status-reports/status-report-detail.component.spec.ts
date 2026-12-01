@@ -11,11 +11,22 @@ import {
 describe('StatusReportDetailComponent', () => {
   let emulator: EmulatorApp;
   let fixture: ComponentFixture<StatusReportDetailComponent>;
+  // The report the page opens; the route stub reads it when the page starts.
+  let reportId = 'rpt-1';
 
   beforeEach(async () => {
+    reportId = 'rpt-1';
     await clearEmulators();
     emulator = createEmulatorApp();
     await signInAs(emulator, 'admin');
+    await seedDocument('customers/cust-1', { companyName: 'IHRDC', shortName: 'IHRDC', isActive: true });
+    await seedDocument('customers/cust-2', { companyName: 'No Short Name Inc', isActive: true });
+    await seedDocument('statusReports/rpt-2', {
+      reportNumber: 'RPT-2026-001', customerId: 'cust-2', customerName: 'No Short Name Inc',
+      periodStart: '2026-09-01', periodEnd: '2026-09-05', timeEntryIds: [], status: 'draft',
+      createdAt: new Date(), updatedAt: new Date(),
+      sections: [{ projectName: 'GitHub migration', activities: ['Moved 40 repos'], outcomes: ['Actual: Repos moved'] }],
+    });
     await seedDocument('statusReports/rpt-1', {
       reportNumber: 'RPT-2026-001', customerId: 'cust-1', customerName: 'IHRDC',
       periodStart: '2026-09-01', periodEnd: '2026-09-05', timeEntryIds: [], status: 'draft',
@@ -30,7 +41,7 @@ describe('StatusReportDetailComponent', () => {
       imports: [StatusReportDetailComponent],
       providers: [
         provideRouter([]), ...provideEmulator(emulator),
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'rpt-1' }) } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { get paramMap() { return convertToParamMap({ id: reportId }); } } } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(StatusReportDetailComponent);
@@ -69,5 +80,37 @@ describe('StatusReportDetailComponent', () => {
     const items = fixture.nativeElement.querySelectorAll('.item-text') as NodeListOf<HTMLElement>;
     Array.from(items).find((el) => el.textContent!.trim() === 'Moved 40 repos')!.click();
     expect(fixture.componentInstance.isEditing(1, 'activity', 0)).toBeTrue();
+  });
+
+  // Word downloads go through an anchor click; record the file name instead of downloading.
+  function recordDownloads(): string[] {
+    const names: string[] = [];
+    spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    return names;
+  }
+
+  it('starts the Word file name with the customer short name', async () => {
+    await waitFor(() => fixture.componentInstance.customerShortName === 'IHRDC');
+    const names = recordDownloads();
+
+    await fixture.componentInstance.downloadDOCX();
+
+    expect(names).toEqual(['IHRDC-RPT-2026-001.docx']);
+  });
+
+  it('keeps the plain Word file name when the customer has no short name', async () => {
+    fixture.destroy();
+    reportId = 'rpt-2';
+    fixture = TestBed.createComponent(StatusReportDetailComponent);
+    fixture.autoDetectChanges();
+    await waitFor(() => fixture.componentInstance.report !== null);
+    const names = recordDownloads();
+
+    await fixture.componentInstance.downloadDOCX();
+
+    expect(fixture.componentInstance.customerShortName).toBe('');
+    expect(names).toEqual(['RPT-2026-001.docx']);
   });
 });
