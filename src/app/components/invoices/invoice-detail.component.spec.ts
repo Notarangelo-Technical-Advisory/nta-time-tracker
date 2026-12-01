@@ -13,7 +13,7 @@ describe('InvoiceDetailComponent', () => {
   let savedNames: string[];
 
   async function open(customer: Record<string, string | boolean>) {
-    await seedDocument('customers/cust-1', { companyName: 'Cox Engineering', billablePersonName: 'Pat Smith', isActive: true, ...customer });
+    await seedDocument('customers/cust-1', { companyName: 'Cox Engineering', billablePersonName: 'Pat Smith', isActive: true, address: '1 Test Street', ...customer });
     await seedDocument('invoices/inv-1', {
       invoiceNumber: 'INV-2026-014', customerId: 'cust-1', customerName: 'Cox Engineering',
       issueDate: '2026-03-01', dueDate: '2026-03-31', timeEntryIds: [],
@@ -35,9 +35,8 @@ describe('InvoiceDetailComponent', () => {
     fixture = TestBed.createComponent(InvoiceDetailComponent);
     fixture.detectChanges();
     const page = fixture.componentInstance;
-    await waitFor(() => !!page.invoice && page.customerAddress !== undefined && (page.customerShortName !== '' || !('shortName' in customer)));
-    // Let the customer lookup finish when the customer has no short name.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // The page sets the address and the short name in the same step, so this means the customer was read.
+    await waitFor(() => !!page.invoice && page.customerAddress === '1 Test Street');
     return page;
   }
 
