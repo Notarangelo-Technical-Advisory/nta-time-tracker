@@ -213,6 +213,72 @@ describe('TimeEntryListComponent summary panel', () => {
     expect(panel(view)['amount-total']).toBe('$520.00');
   });
 
+  // 343 px is what a 375 px phone leaves the page after its margins; 504 px is an iPad held upright.
+  for (const width of [343, 504]) {
+    it(`fits a ${width} px page: the summary turns on its side and only the entries table scrolls sideways`, async () => {
+      // Six-figure amounts: 1200.25 x 150 = $180,037.50 and 800.5 x 150 = $120,075.00.
+      await seedDocument('timeEntries/e1', entry({ durationHours: 1200.25, projectId: 'p-a2', description: 'A long description that makes the table wide' }));
+      await seedDocument('timeEntries/e2', entry({ status: 'paid', durationHours: 800.5, projectId: 'p-a2' }));
+
+      const view = await open();
+      const page = view.componentInstance;
+      await waitFor(() => page.ratesLoaded && page.filteredEntries.length === 2);
+
+      // The page follows the width it is given (a container query), not the window.
+      const host = view.nativeElement as HTMLElement;
+      host.style.display = 'block';
+      host.style.width = `${width}px`;
+      view.detectChanges();
+
+      expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
+
+      const bar = host.querySelector('.summary-bar')!.getBoundingClientRect();
+      host.querySelectorAll('.summary-bar [data-summary]').forEach(cell => {
+        expect(cell.getBoundingClientRect().right).withContext(cell.getAttribute('data-summary')!).toBeLessThanOrEqual(bar.right);
+      });
+
+      // On its side: a row each for Total, Billed / Paid and Unbilled, with the label on the left,
+      // then the hours, then the amount. No cell may sit on top of another.
+      const rect = (selector: string) => host.querySelector(selector)!.getBoundingClientRect();
+      const rows: [string, string][] = [['.col-total', 'total'], ['.col-billed', 'billed'], ['.col-unbilled', 'unbilled']];
+      let previousTop = -Infinity;
+      for (const [labelClass, name] of rows) {
+        const label = rect(`.summary-table thead ${labelClass}`);
+        const hours = rect(`[data-summary="hours-${name}"]`);
+        const amount = rect(`[data-summary="amount-${name}"]`);
+        expect(hours.top).withContext(name).toBeGreaterThan(previousTop);
+        expect(Math.abs(label.bottom - hours.bottom)).withContext(`${name} label on the hours row`).toBeLessThan(4);
+        expect(Math.abs(amount.top - hours.top)).withContext(`${name} amount on the hours row`).toBeLessThan(1);
+        expect(label.right).withContext(`${name} label left of the hours`).toBeLessThanOrEqual(hours.left);
+        expect(hours.right).withContext(`${name} hours left of the amount`).toBeLessThanOrEqual(amount.left);
+        previousTop = hours.top;
+      }
+
+      // The entries table is wider than the page, so it scrolls inside its own box,
+      // which a keyboard user can reach.
+      const scroller = host.querySelector('.table-scroll') as HTMLElement;
+      expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+      expect(scroller.tabIndex).toBe(0);
+      expect(scroller.getAttribute('aria-label')).toBe('Time entries');
+    });
+  }
+
+  it('keeps the summary grid in two rows on a wide screen', async () => {
+    await seedDocument('timeEntries/e1', entry({ durationHours: 2 }));
+
+    const view = await open();
+    await waitFor(() => view.componentInstance.ratesLoaded && view.componentInstance.filteredEntries.length === 1);
+    const host = view.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    host.style.width = '1000px';
+    view.detectChanges();
+
+    const top = (name: string) => host.querySelector(`[data-summary="${name}"]`)!.getBoundingClientRect().top;
+    expect(top('amount-billed')).toBe(top('amount-total'));
+    expect(top('amount-unbilled')).toBe(top('amount-total'));
+    expect(top('hours-total')).toBeLessThan(top('amount-total'));
+  });
+
   it('rounds each entry to the cent, as the invoice does', async () => {
     // The invoice rounds the hours to 2 places first: 0.333 hours at $10 is 0.33 x $10 = $3.30,
     // not $3.33. Two such entries: $6.60. Without the rounding the total would be $6.66.
