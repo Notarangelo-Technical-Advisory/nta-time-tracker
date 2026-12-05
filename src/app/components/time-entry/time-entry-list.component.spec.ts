@@ -213,6 +213,55 @@ describe('TimeEntryListComponent summary panel', () => {
     expect(panel(view)['amount-total']).toBe('$520.00');
   });
 
+  it('fits a phone screen: the summary turns on its side and only the entries table scrolls sideways', async () => {
+    // Large amounts, the widest the panel has to show in practice.
+    await seedDocument('timeEntries/e1', entry({ durationHours: 1200.25, projectId: 'p-a2', description: 'A long description that makes the table wide' }));
+    await seedDocument('timeEntries/e2', entry({ status: 'paid', durationHours: 800.5, projectId: 'p-a2' }));
+
+    const view = await open();
+    const page = view.componentInstance;
+    await waitFor(() => page.ratesLoaded && page.filteredEntries.length === 2);
+
+    // The page follows the width it is given (a container query), so a 375 px box is a phone.
+    const host = view.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    host.style.width = '375px';
+    view.detectChanges();
+
+    expect(host.scrollWidth).toBeLessThanOrEqual(host.clientWidth);
+
+    const bar = host.querySelector('.summary-bar')!.getBoundingClientRect();
+    host.querySelectorAll('.summary-bar [data-summary]').forEach(cell => {
+      expect(cell.getBoundingClientRect().right).withContext(cell.getAttribute('data-summary')!).toBeLessThanOrEqual(bar.right);
+    });
+
+    // On its side: Total, Billed / Paid and Unbilled are rows, so the amounts sit one above the other.
+    const top = (name: string) => host.querySelector(`[data-summary="${name}"]`)!.getBoundingClientRect().top;
+    expect(top('amount-billed')).toBeGreaterThan(top('amount-total'));
+    expect(top('amount-unbilled')).toBeGreaterThan(top('amount-billed'));
+    expect(top('hours-total')).toBe(top('amount-total'));
+
+    // The entries table is wider than a phone, so it scrolls inside its own box.
+    const scroller = host.querySelector('.table-scroll') as HTMLElement;
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+  });
+
+  it('keeps the summary grid in two rows on a wide screen', async () => {
+    await seedDocument('timeEntries/e1', entry({ durationHours: 2 }));
+
+    const view = await open();
+    await waitFor(() => view.componentInstance.ratesLoaded && view.componentInstance.filteredEntries.length === 1);
+    const host = view.nativeElement as HTMLElement;
+    host.style.display = 'block';
+    host.style.width = '1000px';
+    view.detectChanges();
+
+    const top = (name: string) => host.querySelector(`[data-summary="${name}"]`)!.getBoundingClientRect().top;
+    expect(top('amount-billed')).toBe(top('amount-total'));
+    expect(top('amount-unbilled')).toBe(top('amount-total'));
+    expect(top('hours-total')).toBeLessThan(top('amount-total'));
+  });
+
   it('rounds each entry to the cent, as the invoice does', async () => {
     // The invoice rounds the hours to 2 places first: 0.333 hours at $10 is 0.33 x $10 = $3.30,
     // not $3.33. Two such entries: $6.60. Without the rounding the total would be $6.66.

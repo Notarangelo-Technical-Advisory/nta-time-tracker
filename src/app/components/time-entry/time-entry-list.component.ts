@@ -61,33 +61,35 @@ import { Project } from '../../models/project.model';
             <span class="summary-label">Entries</span>
             <span class="summary-value" data-summary="entries">{{ filteredEntries.length }}</span>
           </div>
-          <!-- Hours and amounts share one grid: a row for each, a column for total, billed and unbilled. -->
-          <!-- The Status filter's "Billed" means billed only; this column also counts paid entries, so its heading says so. -->
-          <table class="summary-table" aria-label="Hours and amounts for the filtered entries">
-            <thead>
-              <tr>
-                <td></td>
-                <th scope="col">Total</th>
-                <th scope="col">Billed / Paid</th>
-                <th scope="col" class="unbilled">Unbilled</th>
+          <!-- Hours and amounts share one grid: a row for each, a column for total, billed and unbilled.
+               On a narrow screen the CSS turns the grid on its side (see .summary-table), so it fits a phone.
+               The roles keep it a table for screen readers when the CSS changes how it is displayed.
+               The Status filter's "Billed" means billed only; this column also counts paid entries, so its heading says so. -->
+          <table class="summary-table" role="table" aria-label="Hours and amounts for the filtered entries">
+            <thead role="rowgroup">
+              <tr role="row" class="row-head">
+                <td role="cell" class="col-label"></td>
+                <th role="columnheader" scope="col" class="col-total">Total</th>
+                <th role="columnheader" scope="col" class="col-billed">Billed / Paid</th>
+                <th role="columnheader" scope="col" class="col-unbilled unbilled">Unbilled</th>
               </tr>
             </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Hours</th>
-                <td data-summary="hours-total">{{ totalHours }}</td>
-                <td data-summary="hours-billed">{{ billedHours }}</td>
-                <td data-summary="hours-unbilled" class="unbilled">{{ unbilledHours }}</td>
+            <tbody role="rowgroup">
+              <tr role="row" class="row-hours">
+                <th role="rowheader" scope="row" class="col-label">Hours</th>
+                <td role="cell" class="col-total" data-summary="hours-total">{{ totalHours }}</td>
+                <td role="cell" class="col-billed" data-summary="hours-billed">{{ billedHours }}</td>
+                <td role="cell" class="col-unbilled unbilled" data-summary="hours-unbilled">{{ unbilledHours }}</td>
               </tr>
-              <tr>
-                <th scope="row">Amount</th>
-                <td data-summary="amount-total">
+              <tr role="row" class="row-amount">
+                <th role="rowheader" scope="row" class="col-label">Amount</th>
+                <td role="cell" class="col-total" data-summary="amount-total">
                   @if (ratesLoaded) { {{ totalAmount | currency }} } @else { <ng-container *ngTemplateOutlet="amountLoading" /> }
                 </td>
-                <td data-summary="amount-billed">
+                <td role="cell" class="col-billed" data-summary="amount-billed">
                   @if (ratesLoaded) { {{ billedAmount | currency }} } @else { <ng-container *ngTemplateOutlet="amountLoading" /> }
                 </td>
-                <td data-summary="amount-unbilled" class="unbilled">
+                <td role="cell" class="col-unbilled unbilled" data-summary="amount-unbilled">
                   @if (ratesLoaded) { {{ unbilledAmount | currency }} } @else { <ng-container *ngTemplateOutlet="amountLoading" /> }
                 </td>
               </tr>
@@ -127,6 +129,8 @@ import { Project } from '../../models/project.model';
       }
     
       @if (!loading && filteredEntries.length > 0) {
+        <!-- On a narrow screen the table scrolls sideways inside this box, so the page itself does not. -->
+        <div class="table-scroll">
         <table class="data-table">
           <thead>
             <tr>
@@ -179,6 +183,7 @@ import { Project } from '../../models/project.model';
             }
           </tbody>
         </table>
+        </div>
       }
     
       <!-- Delete confirmation modal -->
@@ -204,6 +209,8 @@ import { Project } from '../../models/project.model';
     .page-container {
       max-width: $container-lg;
       margin: 0 auto;
+      // The narrow layout below follows the width this page has, not the window, because the sidebar also takes space.
+      container: time-entries / inline-size;
     }
 
     .page-header {
@@ -339,12 +346,15 @@ import { Project } from '../../models/project.model';
       color: $color-text-muted;
     }
 
-    .data-table {
-      width: 100%;
+    .table-scroll {
       background: $color-white;
       border-radius: $card-border-radius;
       box-shadow: $card-shadow;
-      overflow: hidden;
+      overflow-x: auto;
+    }
+
+    .data-table {
+      width: 100%;
       border-collapse: collapse;
 
       th, td {
@@ -493,6 +503,43 @@ import { Project } from '../../models/project.model';
       .filter-row { flex-direction: column; }
       .summary-entries { border-right: none; padding-right: 0; }
       .data-table { font-size: $font-size-sm; }
+    }
+
+    // A phone: turn the summary grid on its side. Total, Billed / Paid and Unbilled become rows,
+    // and Hours and Amount become columns, so three amounts never have to fit side by side.
+    @container time-entries (max-width: #{$breakpoint-mobile}) {
+      .summary-bar { padding: $spacing-md; }
+
+      .summary-entries {
+        flex-direction: row;
+        align-items: baseline;
+        gap: $spacing-sm;
+        flex-basis: 100%;
+      }
+
+      .summary-table {
+        display: grid;
+        grid-template-columns: auto auto auto;
+        justify-content: start;
+        align-items: baseline;
+        column-gap: $spacing-lg;
+
+        thead, tbody, tr { display: contents; }
+        th, td { padding: $spacing-xs 0; }
+
+        .col-label    { grid-row: 1; }
+        .col-total    { grid-row: 2; }
+        .col-billed   { grid-row: 3; }
+        .col-unbilled { grid-row: 4; }
+        .row-head     > * { grid-column: 1; text-align: left; }
+        .row-hours    > * { grid-column: 2; }
+        .row-amount   > * { grid-column: 3; }
+        th[scope='row'] { text-align: right; }
+      }
+
+      .data-table {
+        th, td { padding: $spacing-sm; }
+      }
     }
   `]
 })
