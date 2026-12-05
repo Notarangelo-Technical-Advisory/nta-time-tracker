@@ -28,10 +28,24 @@ describe('TimeEntryListComponent summary panel', () => {
 
   function panel(view: ComponentFixture<TimeEntryListComponent>): Record<string, string> {
     const result: Record<string, string> = {};
-    view.nativeElement.querySelectorAll('.summary-item').forEach((item: HTMLElement) => {
-      result[item.querySelector('.summary-label')!.textContent!.trim()] = item.querySelector('.summary-value')!.textContent!.trim();
+    view.nativeElement.querySelectorAll('.summary-bar [data-summary]').forEach((cell: HTMLElement) => {
+      // Read what a sighted user sees: leave out text that only screen readers get.
+      const visible = cell.cloneNode(true) as HTMLElement;
+      visible.querySelectorAll('.sr-only').forEach(hidden => hidden.remove());
+      result[cell.dataset['summary']!] = visible.textContent!.trim();
     });
     return result;
+  }
+
+  // Change a filter the way a user does, through the box on the page, so the test also
+  // proves that each box tells the page to filter again.
+  function setFilter(view: ComponentFixture<TimeEntryListComponent>, label: string, value: string): void {
+    const group = Array.from(view.nativeElement.querySelectorAll('.filter-group') as NodeListOf<HTMLElement>)
+      .find(g => g.querySelector('.filter-label')!.textContent!.trim() === label)!;
+    const control = group.querySelector('input, select') as HTMLInputElement | HTMLSelectElement;
+    control.value = value;
+    control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
+    view.detectChanges();
   }
 
   beforeEach(async () => {
@@ -52,26 +66,112 @@ describe('TimeEntryListComponent summary panel', () => {
     await emulator.dispose();
   });
 
-  it('shows the entries, the hours and the unbilled hours and amount, and leaves billed entries out of the amount', async () => {
-    await seedDocument('timeEntries/e1', entry({ durationHours: 2 }));                                  // customer rate: 2 x 100 = 200
-    await seedDocument('timeEntries/e2', entry({ projectId: 'p-a2', durationHours: 1.5 }));             // project rate: 1.5 x 150 = 225
-    await seedDocument('timeEntries/e3', entry({ status: 'billed', durationHours: 4 }));                // not counted in the amount
-    await seedDocument('timeEntries/e4', entry({ customerId: 'c-b', projectId: 'p-b1', durationHours: 1 })); // no rate: $0
+  it('shows total, billed and unbilled hours and amounts, and counts paid entries as billed', async () => {
+    await seedDocument('timeEntries/e1', entry({ durationHours: 2 }));                                  // unbilled, customer rate: 2 x 100 = 200
+    await seedDocument('timeEntries/e2', entry({ projectId: 'p-a2', durationHours: 1.5 }));             // unbilled, project rate: 1.5 x 150 = 225
+    await seedDocument('timeEntries/e3', entry({ status: 'billed', durationHours: 4 }));                // billed: 4 x 100 = 400
+    await seedDocument('timeEntries/e4', entry({ customerId: 'c-b', projectId: 'p-b1', durationHours: 1 })); // unbilled, no rate: $0
+    await seedDocument('timeEntries/e5', entry({ status: 'paid', projectId: 'p-a2', durationHours: 2 })); // paid counts as billed: 2 x 150 = 300
 
     const view = await open();
-    await waitFor(() => view.componentInstance.unbilledAmount === 425);
+    await waitFor(() => view.componentInstance.ratesLoaded && view.componentInstance.totalAmount === 1125);
     view.detectChanges();
 
     expect(panel(view)).toEqual({
-      'Entries': '4',
-      'Total Hours': '8.5',
-      'Unbilled': '4.5 hrs',
-      'Unbilled Amount': '$425.00',
+      'entries': '5',
+      'hours-total': '10.5',
+      'hours-billed': '6',
+      'hours-unbilled': '4.5',
+      'amount-total': '$1,125.00',
+      'amount-billed': '$700.00',
+      'amount-unbilled': '$425.00',
     });
-    expect(view.nativeElement.querySelector('.summary-note').textContent).toContain('1 unbilled entry has no hourly rate');
+    expect(view.nativeElement.querySelector('.no-rate-note').textContent).toContain('1 entry has no hourly rate');
   });
 
-  it('shows "…" and no rate note while the rates are still loading, then the amount', async () => {
+  it("reminds the reader that the amounts use today's rates, not the invoiced amounts", async () => {
+    await seedDocument('timeEntries/e1', entry({ status: 'billed' }));
+
+    const view = await open();
+    await waitFor(() => view.componentInstance.ratesLoaded && view.componentInstance.filteredEntries.length === 1);
+    view.detectChanges();
+
+    const note = view.nativeElement.querySelector('.summary-bar .rates-note');
+    expect(note).not.toBeNull();
+    expect(note.textContent).toContain("today's hourly rates");
+    expect(note.textContent).toContain('may differ from its invoice');
+  });
+
+  it('counts billed entries with no hourly rate in the note', async () => {
+    await seedDocument('timeEntries/e1', entry({ status: 'billed', customerId: 'c-b', projectId: 'p-b1' }));
+    await seedDocument('timeEntries/e2', entry({ status: 'paid', customerId: 'c-b', projectId: 'p-b1' }));
+
+    const view = await open();
+    await waitFor(() => view.componentInstance.ratesLoaded && view.componentInstance.filteredEntries.length === 2);
+    view.detectChanges();
+
+    expect(panel(view)['amount-billed']).toBe('$0.00');
+    expect(view.nativeElement.querySelector('.no-rate-note').textContent).toContain('2 entries have no hourly rate');
+  });
+
+  it('follows the status filter: showing only billed entries leaves nothing unbilled', async () => {
+    await seedDocument('timeEntries/e1', entry({ durationHours: 2 }));
+    await seedDocument('timeEntries/e2', entry({ status: 'billed', durationHours: 3 }));
+
+    const view = await open();
+    const page = view.componentInstance;
+    await waitFor(() => page.ratesLoaded && page.filteredEntries.length === 2);
+
+    view.detectChanges();
+    setFilter(view, 'Status', 'billed');
+
+    expect(panel(view)).toEqual({
+      'entries': '1',
+      'hours-total': '3',
+      'hours-billed': '3',
+      'hours-unbilled': '0',
+      'amount-total': '$300.00',
+      'amount-billed': '$300.00',
+      'amount-unbilled': '$0.00',
+    });
+  });
+
+  it('follows the date and customer filters for every value in the panel', async () => {
+    await seedDocument('timeEntries/in1', entry({ date: '2026-11-10', durationHours: 2 }));                     // in: unbilled 2 x 100 = 200
+    await seedDocument('timeEntries/in2', entry({ date: '2026-11-12', status: 'paid', durationHours: 1 }));     // in: billed 1 x 100 = 100
+    await seedDocument('timeEntries/early', entry({ date: '2026-10-31', durationHours: 5 }));                   // before the From date
+    await seedDocument('timeEntries/late', entry({ date: '2026-11-21', status: 'billed', durationHours: 7 }));  // after the To date
+    await seedDocument('timeEntries/other', entry({ date: '2026-11-11', customerId: 'c-b', projectId: 'p-b1', durationHours: 3 })); // other customer, no rate
+
+    const view = await open();
+    const page = view.componentInstance;
+    await waitFor(() => page.ratesLoaded && page.filteredEntries.length === 5);
+
+    view.detectChanges();
+
+    setFilter(view, 'From', '2026-11-01');
+    expect(panel(view)['entries']).toBe('4');
+    expect(panel(view)['hours-total']).toBe('13');
+
+    setFilter(view, 'To', '2026-11-20');
+    expect(panel(view)['entries']).toBe('3');
+    expect(panel(view)['hours-total']).toBe('6');
+
+    setFilter(view, 'Customer', 'c-a');
+    expect(panel(view)).toEqual({
+      'entries': '2',
+      'hours-total': '3',
+      'hours-billed': '1',
+      'hours-unbilled': '2',
+      'amount-total': '$300.00',
+      'amount-billed': '$100.00',
+      'amount-unbilled': '$200.00',
+    });
+    // The entry with no rate belongs to the other customer, so it is filtered out of the note too.
+    expect(view.nativeElement.querySelector('.no-rate-note')).toBeNull();
+  });
+
+  it('shows "…" for every amount and no rate note while the rates are still loading, then the amounts', async () => {
     await seedDocument('timeEntries/e1', entry({ durationHours: 2 }));
 
     const view = await open();
@@ -82,12 +182,35 @@ describe('TimeEntryListComponent summary panel', () => {
     (page as any).projectsLoaded = false;
     page.filterEntries();
     view.detectChanges();
-    expect(panel(view)['Unbilled Amount']).toBe('…');
-    expect(view.nativeElement.querySelector('.summary-note')).toBeNull();
+    expect(panel(view)['amount-total']).toBe('…');
+    expect(panel(view)['amount-billed']).toBe('…');
+    expect(panel(view)['amount-unbilled']).toBe('…');
+    expect(view.nativeElement.querySelector('[data-summary="amount-total"] .sr-only').textContent).toBe('Loading');
+    expect(view.nativeElement.querySelector('.no-rate-note')).toBeNull();
 
     (page as any).projectsLoaded = true;
     view.detectChanges();
-    expect(panel(view)['Unbilled Amount']).toBe('$200.00');
+    expect(panel(view)['amount-unbilled']).toBe('$200.00');
+    expect(panel(view)['amount-total']).toBe('$200.00');
+  });
+
+  it('works the amounts out again when a rate changes while the page is open', async () => {
+    await seedDocument('timeEntries/e1', entry({ projectId: 'p-a2', durationHours: 2 }));              // 2 x 150 = 300
+    await seedDocument('timeEntries/e2', entry({ status: 'billed', durationHours: 1 }));               // 1 x 100 = 100
+
+    const view = await open();
+    const page = view.componentInstance;
+    await waitFor(() => page.ratesLoaded && page.totalAmount === 400);
+
+    await seedDocument('projects/p-a2', { projectId: 'PROJ-002', customerId: 'c-a', projectName: 'Own rate', hourlyRate: 200, status: 'active' });
+    await waitFor(() => page.unbilledAmount === 400);
+    await seedDocument('customers/c-a', { customerId: 'CUST-001', companyName: 'Customer A', hourlyRate: 120, isActive: true });
+    await waitFor(() => page.billedAmount === 120);
+    view.detectChanges();
+
+    expect(panel(view)['amount-unbilled']).toBe('$400.00');
+    expect(panel(view)['amount-billed']).toBe('$120.00');
+    expect(panel(view)['amount-total']).toBe('$520.00');
   });
 
   it('rounds each entry to the cent, as the invoice does', async () => {
@@ -100,7 +223,7 @@ describe('TimeEntryListComponent summary panel', () => {
     await waitFor(() => view.componentInstance.unbilledAmount === 6.6);
     view.detectChanges();
 
-    expect(panel(view)['Unbilled Amount']).toBe('$6.60');
-    expect(view.nativeElement.querySelector('.summary-note')).toBeNull();
+    expect(panel(view)['amount-unbilled']).toBe('$6.60');
+    expect(view.nativeElement.querySelector('.no-rate-note')).toBeNull();
   });
 });
