@@ -263,6 +263,41 @@ describe('TimeEntryListComponent summary panel', () => {
     });
   }
 
+  // On a narrow page the four filters sit in two rows of two, which saves space on a phone.
+  // On a wide page they sit in one row.
+  for (const [width, rows] of [[343, 2], [504, 2], [1000, 1]] as const) {
+    it(`shows the filters in ${rows === 1 ? 'one row' : 'two rows of two'} on a ${width} px page`, async () => {
+      const view = await open();
+      await waitFor(() => !view.componentInstance.loading);
+      const host = view.nativeElement as HTMLElement;
+      host.style.display = 'block';
+      host.style.width = `${width}px`;
+      view.detectChanges();
+
+      const card = host.querySelector('.filters')!.getBoundingClientRect();
+      const box = (label: string) => {
+        const group = Array.from(host.querySelectorAll('.filter-group') as NodeListOf<HTMLElement>)
+          .find(g => g.querySelector('.filter-label')!.textContent!.trim() === label)!;
+        return group.querySelector('input, select')!.getBoundingClientRect();
+      };
+      const [from, to, customer, status] = ['From', 'To', 'Customer', 'Status'].map(box);
+
+      // Each pair shares a row, side by side, and every box stays inside the card.
+      expect(to.top).toBe(from.top);
+      expect(from.right).toBeLessThanOrEqual(to.left);
+      expect(status.top).toBe(customer.top);
+      expect(customer.right).toBeLessThanOrEqual(status.left);
+      [from, to, customer, status].forEach(b => expect(b.right).toBeLessThanOrEqual(card.right));
+
+      if (rows === 2) {
+        expect(customer.top).toBeGreaterThanOrEqual(from.bottom);
+        expect(customer.left).toBe(from.left);
+      } else {
+        expect(customer.top).toBe(from.top);
+      }
+    });
+  }
+
   it('keeps the summary grid in two rows on a wide screen', async () => {
     await seedDocument('timeEntries/e1', entry({ durationHours: 2 }));
 
