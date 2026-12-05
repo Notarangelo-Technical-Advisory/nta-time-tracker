@@ -129,8 +129,9 @@ import { Project } from '../../models/project.model';
       }
     
       @if (!loading && filteredEntries.length > 0) {
-        <!-- On a narrow screen the table scrolls sideways inside this box, so the page itself does not. -->
-        <div class="table-scroll">
+        <!-- On a narrow screen the table scrolls sideways inside this box, so the page itself does not.
+             tabindex lets a keyboard user scroll it in Safari, which does not make scroll boxes focusable. -->
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Time entries">
         <table class="data-table">
           <thead>
             <tr>
@@ -505,12 +506,16 @@ import { Project } from '../../models/project.model';
       .data-table { font-size: $font-size-sm; }
     }
 
-    // A phone: turn the summary grid on its side. Total, Billed / Paid and Unbilled become rows,
-    // and Hours and Amount become columns, so three amounts never have to fit side by side.
-    @container time-entries (max-width: #{$breakpoint-mobile}) {
+    // A narrow page (a phone, or a tablet held upright): turn the summary grid on its side.
+    // Total, Billed / Paid and Unbilled become rows, and Hours and Amount become columns,
+    // so three amounts never have to fit side by side. At the tablet width, three six-figure
+    // amounts side by side would push past the card.
+    @container time-entries (max-width: #{$breakpoint-tablet}) {
       .summary-bar { padding: $spacing-md; }
 
       .summary-entries {
+        border-right: none;
+        padding-right: 0;
         flex-direction: row;
         align-items: baseline;
         gap: $spacing-sm;
