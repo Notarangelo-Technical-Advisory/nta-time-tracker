@@ -57,27 +57,40 @@ import { Project } from '../../models/project.model';
     
       @if (!loading && filteredEntries.length > 0) {
         <div class="summary-bar">
-          <div class="summary-item">
+          <div class="summary-entries">
             <span class="summary-label">Entries</span>
-            <span class="summary-value">{{ filteredEntries.length }}</span>
+            <span class="summary-value" data-summary="entries">{{ filteredEntries.length }}</span>
           </div>
-          <div class="summary-item">
-            <span class="summary-label">Total Hours</span>
-            <span class="summary-value">{{ totalHours }}</span>
-          </div>
-          <div class="summary-item unbilled">
-            <span class="summary-label">Unbilled</span>
-            <span class="summary-value">{{ unbilledHours }} hrs</span>
-          </div>
-          <div class="summary-item unbilled">
-            <span class="summary-label">Unbilled Amount</span>
-            <span class="summary-value unbilled-amount">{{ ratesLoaded ? (unbilledAmount | currency) : '…' }}</span>
-            @if (ratesLoaded && unbilledWithoutRate > 0) {
-              <span class="summary-note">
-                {{ unbilledWithoutRate }} unbilled {{ unbilledWithoutRate === 1 ? 'entry has' : 'entries have' }} no hourly rate and {{ unbilledWithoutRate === 1 ? 'is' : 'are' }} counted as $0
-              </span>
-            }
-          </div>
+          <!-- Hours and amounts share one grid: a row for each, a column for total, billed and unbilled. -->
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <td></td>
+                <th scope="col">Total</th>
+                <th scope="col" title="Billed and paid entries">Billed</th>
+                <th scope="col" class="unbilled">Unbilled</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Hours</th>
+                <td data-summary="hours-total">{{ totalHours }}</td>
+                <td data-summary="hours-billed">{{ billedHours }}</td>
+                <td data-summary="hours-unbilled" class="unbilled">{{ unbilledHours }}</td>
+              </tr>
+              <tr>
+                <th scope="row">Amount</th>
+                <td data-summary="amount-total">{{ ratesLoaded ? (totalAmount | currency) : '…' }}</td>
+                <td data-summary="amount-billed">{{ ratesLoaded ? (billedAmount | currency) : '…' }}</td>
+                <td data-summary="amount-unbilled" class="unbilled">{{ ratesLoaded ? (unbilledAmount | currency) : '…' }}</td>
+              </tr>
+            </tbody>
+          </table>
+          @if (ratesLoaded && entriesWithoutRate > 0) {
+            <p class="summary-note">
+              {{ entriesWithoutRate }} {{ entriesWithoutRate === 1 ? 'entry has' : 'entries have' }} no hourly rate and {{ entriesWithoutRate === 1 ? 'is' : 'are' }} counted as $0
+            </p>
+          }
         </div>
       }
     
@@ -244,40 +257,72 @@ import { Project } from '../../models/project.model';
 
     .summary-bar {
       display: flex;
-      gap: $spacing-xl;
-      padding: $spacing-base $spacing-xl;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: $spacing-xl;
+      row-gap: $spacing-sm;
+      padding: $spacing-md $spacing-lg;
       background: $color-white;
       border-radius: $card-border-radius;
       box-shadow: $card-shadow;
-      margin-bottom: $spacing-xl;
+      margin-bottom: $spacing-lg;
     }
 
-    .summary-item {
+    .summary-label,
+    .summary-table th {
+      font-size: $font-size-sm;
+      font-weight: $font-weight-semibold;
+      color: $color-text-muted;
+      text-transform: uppercase;
+      letter-spacing: $letter-spacing-wide;
+    }
+
+    .summary-entries {
       display: flex;
       flex-direction: column;
       gap: $spacing-xs;
-
-      .summary-label {
-        font-size: $font-size-sm;
-        color: $color-text-muted;
-        text-transform: uppercase;
-        letter-spacing: $letter-spacing-wide;
-      }
+      padding-right: $spacing-xl;
+      border-right: $border-width-thin solid $color-border;
 
       .summary-value {
         font-size: $font-size-xl;
         font-weight: $font-weight-bold;
         color: $color-text-primary;
       }
+    }
 
-      .summary-note {
-        font-size: $font-size-xs;
-        color: $color-text-muted;
+    .summary-table {
+      border-collapse: collapse;
+
+      th, td {
+        padding: $spacing-xs $spacing-base;
+        text-align: right;
+        white-space: nowrap;
       }
 
-      &.unbilled .summary-value {
+      th[scope='row'] {
+        text-align: left;
+        padding-left: 0;
+      }
+
+      tbody td {
+        font-size: $font-size-md;
+        font-weight: $font-weight-bold;
+        color: $color-text-primary;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .unbilled,
+      tbody td.unbilled {
         color: $color-warning;
       }
+    }
+
+    .summary-note {
+      flex-basis: 100%;
+      margin: 0;
+      font-size: $font-size-xs;
+      color: $color-text-muted;
     }
 
     .data-table {
@@ -432,7 +477,7 @@ import { Project } from '../../models/project.model';
     @include tablet {
       .page-header { flex-direction: column; gap: $spacing-base; align-items: flex-start; }
       .filter-row { flex-direction: column; }
-      .summary-bar { flex-wrap: wrap; gap: $spacing-base; }
+      .summary-entries { border-right: none; padding-right: 0; }
       .data-table { font-size: $font-size-sm; }
     }
   `]
@@ -461,10 +506,14 @@ export class TimeEntryListComponent implements OnInit {
   sortColumn = 'date';
   sortDirection: 'asc' | 'desc' = 'desc';
 
+  // "Billed" covers both billed and paid entries: a paid entry was billed first.
   totalHours = 0;
+  billedHours = 0;
   unbilledHours = 0;
+  totalAmount = 0;
+  billedAmount = 0;
   unbilledAmount = 0;
-  unbilledWithoutRate = 0;
+  entriesWithoutRate = 0;
   // The amount needs both lists of rates. Until they arrive, the panel shows "…", not a false $0.00.
   private customersLoaded = false;
   private projectsLoaded = false;
@@ -535,15 +584,30 @@ export class TimeEntryListComponent implements OnInit {
     }
 
     this.filteredEntries = this.sortEntries(result);
-    this.totalHours = Math.round(result.reduce((sum, e) => sum + e.durationHours, 0) * 100) / 100;
+
     const unbilled = result.filter(e => e.status === 'unbilled');
-    this.unbilledHours = Math.round(unbilled.reduce((sum, e) => sum + e.durationHours, 0) * 100) / 100;
+    const billed = result.filter(e => e.status !== 'unbilled');
+    this.unbilledHours = this.sumHours(unbilled);
+    this.billedHours = this.sumHours(billed);
+    this.totalHours = this.round2(this.unbilledHours + this.billedHours);
 
     // Same rule as the invoice: the project rate, else the customer rate, else $0.
     // Each entry is rounded to the cent, as on the invoice, so the two totals match.
-    const amounts = unbilled.map(e => this.entryAmount(e));
-    this.unbilledAmount = Math.round(amounts.reduce((sum, a) => sum + a.amount, 0) * 100) / 100;
-    this.unbilledWithoutRate = amounts.filter(a => a.rate === 0).length;
+    // Each total is the sum of its columns, so billed + unbilled always equals the total shown.
+    const unbilledAmounts = unbilled.map(e => this.entryAmount(e));
+    const billedAmounts = billed.map(e => this.entryAmount(e));
+    this.unbilledAmount = this.round2(unbilledAmounts.reduce((sum, a) => sum + a.amount, 0));
+    this.billedAmount = this.round2(billedAmounts.reduce((sum, a) => sum + a.amount, 0));
+    this.totalAmount = this.round2(this.unbilledAmount + this.billedAmount);
+    this.entriesWithoutRate = [...unbilledAmounts, ...billedAmounts].filter(a => a.rate === 0).length;
+  }
+
+  private sumHours(entries: TimeEntry[]): number {
+    return this.round2(entries.reduce((sum, e) => sum + e.durationHours, 0));
+  }
+
+  private round2(value: number): number {
+    return Math.round(value * 100) / 100;
   }
 
   private entryAmount(entry: TimeEntry): { rate: number; amount: number } {
