@@ -110,6 +110,36 @@ describe('TimeEntryListComponent summary panel', () => {
     });
   });
 
+  it('follows the date and customer filters for every value in the panel', async () => {
+    await seedDocument('timeEntries/in1', entry({ date: '2026-11-10', durationHours: 2 }));                     // in: unbilled 2 x 100 = 200
+    await seedDocument('timeEntries/in2', entry({ date: '2026-11-12', status: 'paid', durationHours: 1 }));     // in: billed 1 x 100 = 100
+    await seedDocument('timeEntries/early', entry({ date: '2026-10-31', durationHours: 5 }));                   // before the From date
+    await seedDocument('timeEntries/late', entry({ date: '2026-11-21', status: 'billed', durationHours: 7 }));  // after the To date
+    await seedDocument('timeEntries/other', entry({ date: '2026-11-11', customerId: 'c-b', projectId: 'p-b1', durationHours: 3 })); // other customer, no rate
+
+    const view = await open();
+    const page = view.componentInstance;
+    await waitFor(() => page.ratesLoaded && page.filteredEntries.length === 5);
+
+    page.dateFrom = '2026-11-01';
+    page.dateTo = '2026-11-20';
+    page.customerFilter = 'c-a';
+    page.filterEntries();
+    view.detectChanges();
+
+    expect(panel(view)).toEqual({
+      'entries': '2',
+      'hours-total': '3',
+      'hours-billed': '1',
+      'hours-unbilled': '2',
+      'amount-total': '$300.00',
+      'amount-billed': '$100.00',
+      'amount-unbilled': '$200.00',
+    });
+    // The entry with no rate belongs to the other customer, so it is filtered out of the note too.
+    expect(view.nativeElement.querySelector('.summary-note')).toBeNull();
+  });
+
   it('shows "…" for every amount and no rate note while the rates are still loading, then the amounts', async () => {
     await seedDocument('timeEntries/e1', entry({ durationHours: 2 }));
 
