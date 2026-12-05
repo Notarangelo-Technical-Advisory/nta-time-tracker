@@ -501,16 +501,38 @@ import { Project } from '../../models/project.model';
 
     @include tablet {
       .page-header { flex-direction: column; gap: $spacing-base; align-items: flex-start; }
-      .filter-row { flex-direction: column; }
       .summary-entries { border-right: none; padding-right: 0; }
       .data-table { font-size: $font-size-sm; }
     }
 
-    // A narrow page (a phone, or a tablet held upright): turn the summary grid on its side.
-    // Total, Billed / Paid and Unbilled become rows, and Hours and Amount become columns,
-    // so three amounts never have to fit side by side. Side by side, three six-figure amounts need
+    // A narrow page (a phone, or a tablet held upright). Side by side, three six-figure amounts need
     // a page about 560 px wide; the tablet token is the nearest breakpoint above that.
     @container time-entries (max-width: #{$breakpoint-tablet}) {
+      // Filters in two rows of two (From and To, then Customer and Status), not four rows of one.
+      // A column is never narrower than 150 px, where a date still shows its year in full; below
+      // that the filters fall back to one column. A column is never narrower than half the row,
+      // so there are never more than two columns.
+      // The inputs keep $input-font-size (16 px): iPhone Safari zooms the page into any smaller input.
+      .filters {
+        padding: $spacing-md;
+        margin-bottom: $spacing-lg;
+      }
+
+      .filter-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(max(150px, calc((100% - #{$spacing-md}) / 2)), 1fr));
+        gap: $spacing-sm $spacing-md;
+      }
+
+      .filter-group {
+        min-width: 0;
+
+        // Less padding at the sides only: the height stays a comfortable size to tap.
+        .form-control { padding: $input-padding-y $spacing-sm; }
+      }
+
+      // Turn the summary grid on its side: Total, Billed / Paid and Unbilled become rows,
+      // and Hours and Amount become columns, so three amounts never have to fit side by side.
       .summary-bar { padding: $spacing-md; }
 
       .summary-entries {
