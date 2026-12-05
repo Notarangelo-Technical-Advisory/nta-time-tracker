@@ -264,9 +264,12 @@ describe('TimeEntryListComponent summary panel', () => {
   }
 
   // On a narrow page the four filters sit in two rows of two, which saves space on a phone.
-  // On a wide page they sit in one row.
-  for (const [width, rows] of [[343, 2], [504, 2], [1000, 1]] as const) {
-    it(`shows the filters in ${rows === 1 ? 'one row' : 'two rows of two'} on a ${width} px page`, async () => {
+  // On a page too narrow for two date boxes side by side (260 px, a narrow window with the
+  // sidebar showing), they sit in one column. On a wide page they sit in one row.
+  type FilterLayout = 'one column' | 'two rows of two' | 'one row';
+  const filterCases: [number, FilterLayout][] = [[260, 'one column'], [343, 'two rows of two'], [504, 'two rows of two'], [1000, 'one row']];
+  for (const [width, layout] of filterCases) {
+    it(`shows the filters in ${layout} on a ${width} px page`, async () => {
       const view = await open();
       await waitFor(() => !view.componentInstance.loading);
       const host = view.nativeElement as HTMLElement;
@@ -282,16 +285,32 @@ describe('TimeEntryListComponent summary panel', () => {
       };
       const [from, to, customer, status] = ['From', 'To', 'Customer', 'Status'].map(box);
 
-      // Each pair shares a row, side by side, and every box stays inside the card.
+      // Every box stays inside the card, and is tall enough to tap (Apple asks for 44 pt).
+      [from, to, customer, status].forEach(b => {
+        expect(b.right).toBeLessThanOrEqual(card.right);
+        expect(b.height).toBeGreaterThanOrEqual(44);
+      });
+
+      if (layout === 'one column') {
+        // Each box as wide as the card allows, one under the other.
+        [to, customer, status].forEach(b => expect(b.left).toBe(from.left));
+        expect(to.top).toBeGreaterThanOrEqual(from.bottom);
+        expect(customer.top).toBeGreaterThanOrEqual(to.bottom);
+        expect(status.top).toBeGreaterThanOrEqual(customer.bottom);
+        return;
+      }
+
+      // Each pair shares a row, side by side.
       expect(to.top).toBe(from.top);
       expect(from.right).toBeLessThanOrEqual(to.left);
       expect(status.top).toBe(customer.top);
       expect(customer.right).toBeLessThanOrEqual(status.left);
-      [from, to, customer, status].forEach(b => expect(b.right).toBeLessThanOrEqual(card.right));
 
-      if (rows === 2) {
+      if (layout === 'two rows of two') {
         expect(customer.top).toBeGreaterThanOrEqual(from.bottom);
         expect(customer.left).toBe(from.left);
+        // Wide enough for a date to show its year in full.
+        expect(from.width).toBeGreaterThanOrEqual(150);
       } else {
         expect(customer.top).toBe(from.top);
       }

@@ -509,6 +509,9 @@ import { Project } from '../../models/project.model';
     // a page about 560 px wide; the tablet token is the nearest breakpoint above that.
     @container time-entries (max-width: #{$breakpoint-tablet}) {
       // Filters in two rows of two (From and To, then Customer and Status), not four rows of one.
+      // A column is never narrower than 150 px, where a date still shows its year in full; below
+      // that the filters fall back to one column. A column is never narrower than half the row,
+      // so there are never more than two columns.
       // The inputs keep $input-font-size (16 px): iPhone Safari zooms the page into any smaller input.
       .filters {
         padding: $spacing-md;
@@ -517,14 +520,15 @@ import { Project } from '../../models/project.model';
 
       .filter-row {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(max(150px, calc((100% - #{$spacing-md}) / 2)), 1fr));
         gap: $spacing-sm $spacing-md;
       }
 
       .filter-group {
         min-width: 0;
 
-        .form-control { padding: $spacing-sm; }
+        // Less padding at the sides only: the height stays a comfortable size to tap.
+        .form-control { padding: $input-padding-y $spacing-sm; }
       }
 
       // Turn the summary grid on its side: Total, Billed / Paid and Unbilled become rows,
