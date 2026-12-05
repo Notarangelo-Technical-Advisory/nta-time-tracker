@@ -62,12 +62,13 @@ import { Project } from '../../models/project.model';
             <span class="summary-value" data-summary="entries">{{ filteredEntries.length }}</span>
           </div>
           <!-- Hours and amounts share one grid: a row for each, a column for total, billed and unbilled. -->
-          <table class="summary-table">
+          <!-- The Status filter's "Billed" means billed only; this column also counts paid entries, so its heading says so. -->
+          <table class="summary-table" aria-label="Hours and amounts for the filtered entries">
             <thead>
               <tr>
                 <td></td>
                 <th scope="col">Total</th>
-                <th scope="col" title="Billed and paid entries">Billed</th>
+                <th scope="col">Billed / Paid</th>
                 <th scope="col" class="unbilled">Unbilled</th>
               </tr>
             </thead>
@@ -80,12 +81,20 @@ import { Project } from '../../models/project.model';
               </tr>
               <tr>
                 <th scope="row">Amount</th>
-                <td data-summary="amount-total">{{ ratesLoaded ? (totalAmount | currency) : '…' }}</td>
-                <td data-summary="amount-billed">{{ ratesLoaded ? (billedAmount | currency) : '…' }}</td>
-                <td data-summary="amount-unbilled" class="unbilled">{{ ratesLoaded ? (unbilledAmount | currency) : '…' }}</td>
+                <td data-summary="amount-total">
+                  @if (ratesLoaded) { {{ totalAmount | currency }} } @else { <ng-container *ngTemplateOutlet="amountLoading" /> }
+                </td>
+                <td data-summary="amount-billed">
+                  @if (ratesLoaded) { {{ billedAmount | currency }} } @else { <ng-container *ngTemplateOutlet="amountLoading" /> }
+                </td>
+                <td data-summary="amount-unbilled" class="unbilled">
+                  @if (ratesLoaded) { {{ unbilledAmount | currency }} } @else { <ng-container *ngTemplateOutlet="amountLoading" /> }
+                </td>
               </tr>
             </tbody>
           </table>
+          <!-- Screen readers say "Loading", not "horizontal ellipsis". -->
+          <ng-template #amountLoading><span aria-hidden="true">…</span><span class="sr-only">Loading</span></ng-template>
           <p class="summary-note rates-note">Amounts use today's hourly rates, so a billed amount may differ from its invoice.</p>
           @if (ratesLoaded && entriesWithoutRate > 0) {
             <p class="summary-note no-rate-note">
@@ -313,11 +322,15 @@ import { Project } from '../../models/project.model';
         font-variant-numeric: tabular-nums;
       }
 
+      // tbody td.unbilled is needed: Angular's style scoping makes "tbody td" above stronger than ".unbilled".
+      // The darker orange keeps about 5:1 contrast on white (WCAG AA) at these small sizes.
       .unbilled,
       tbody td.unbilled {
-        color: $color-warning;
+        color: $color-warning-darker;
       }
     }
+
+    .sr-only { @include sr-only; }
 
     .summary-note {
       flex-basis: 100%;

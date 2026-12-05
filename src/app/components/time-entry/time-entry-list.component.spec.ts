@@ -29,9 +29,23 @@ describe('TimeEntryListComponent summary panel', () => {
   function panel(view: ComponentFixture<TimeEntryListComponent>): Record<string, string> {
     const result: Record<string, string> = {};
     view.nativeElement.querySelectorAll('.summary-bar [data-summary]').forEach((cell: HTMLElement) => {
-      result[cell.dataset['summary']!] = cell.textContent!.trim();
+      // Read what a sighted user sees: leave out text that only screen readers get.
+      const visible = cell.cloneNode(true) as HTMLElement;
+      visible.querySelectorAll('.sr-only').forEach(hidden => hidden.remove());
+      result[cell.dataset['summary']!] = visible.textContent!.trim();
     });
     return result;
+  }
+
+  // Change a filter the way a user does, through the box on the page, so the test also
+  // proves that each box tells the page to filter again.
+  function setFilter(view: ComponentFixture<TimeEntryListComponent>, label: string, value: string): void {
+    const group = Array.from(view.nativeElement.querySelectorAll('.filter-group') as NodeListOf<HTMLElement>)
+      .find(g => g.querySelector('.filter-label')!.textContent!.trim() === label)!;
+    const control = group.querySelector('input, select') as HTMLInputElement | HTMLSelectElement;
+    control.value = value;
+    control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
+    view.detectChanges();
   }
 
   beforeEach(async () => {
@@ -108,9 +122,8 @@ describe('TimeEntryListComponent summary panel', () => {
     const page = view.componentInstance;
     await waitFor(() => page.ratesLoaded && page.filteredEntries.length === 2);
 
-    page.statusFilter = 'billed';
-    page.filterEntries();
     view.detectChanges();
+    setFilter(view, 'Status', 'billed');
 
     expect(panel(view)).toEqual({
       'entries': '1',
@@ -134,12 +147,17 @@ describe('TimeEntryListComponent summary panel', () => {
     const page = view.componentInstance;
     await waitFor(() => page.ratesLoaded && page.filteredEntries.length === 5);
 
-    page.dateFrom = '2026-11-01';
-    page.dateTo = '2026-11-20';
-    page.customerFilter = 'c-a';
-    page.filterEntries();
     view.detectChanges();
 
+    setFilter(view, 'From', '2026-11-01');
+    expect(panel(view)['entries']).toBe('4');
+    expect(panel(view)['hours-total']).toBe('13');
+
+    setFilter(view, 'To', '2026-11-20');
+    expect(panel(view)['entries']).toBe('3');
+    expect(panel(view)['hours-total']).toBe('6');
+
+    setFilter(view, 'Customer', 'c-a');
     expect(panel(view)).toEqual({
       'entries': '2',
       'hours-total': '3',
@@ -167,12 +185,32 @@ describe('TimeEntryListComponent summary panel', () => {
     expect(panel(view)['amount-total']).toBe('…');
     expect(panel(view)['amount-billed']).toBe('…');
     expect(panel(view)['amount-unbilled']).toBe('…');
+    expect(view.nativeElement.querySelector('[data-summary="amount-total"] .sr-only').textContent).toBe('Loading');
     expect(view.nativeElement.querySelector('.no-rate-note')).toBeNull();
 
     (page as any).projectsLoaded = true;
     view.detectChanges();
     expect(panel(view)['amount-unbilled']).toBe('$200.00');
     expect(panel(view)['amount-total']).toBe('$200.00');
+  });
+
+  it('works the amounts out again when a rate changes while the page is open', async () => {
+    await seedDocument('timeEntries/e1', entry({ projectId: 'p-a2', durationHours: 2 }));              // 2 x 150 = 300
+    await seedDocument('timeEntries/e2', entry({ status: 'billed', durationHours: 1 }));               // 1 x 100 = 100
+
+    const view = await open();
+    const page = view.componentInstance;
+    await waitFor(() => page.ratesLoaded && page.totalAmount === 400);
+
+    await seedDocument('projects/p-a2', { projectId: 'PROJ-002', customerId: 'c-a', projectName: 'Own rate', hourlyRate: 200, status: 'active' });
+    await waitFor(() => page.unbilledAmount === 400);
+    await seedDocument('customers/c-a', { customerId: 'CUST-001', companyName: 'Customer A', hourlyRate: 120, isActive: true });
+    await waitFor(() => page.billedAmount === 120);
+    view.detectChanges();
+
+    expect(panel(view)['amount-unbilled']).toBe('$400.00');
+    expect(panel(view)['amount-billed']).toBe('$120.00');
+    expect(panel(view)['amount-total']).toBe('$520.00');
   });
 
   it('rounds each entry to the cent, as the invoice does', async () => {
