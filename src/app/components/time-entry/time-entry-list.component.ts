@@ -508,8 +508,8 @@ import { Project } from '../../models/project.model';
 
     // A narrow page (a phone, or a tablet held upright): turn the summary grid on its side.
     // Total, Billed / Paid and Unbilled become rows, and Hours and Amount become columns,
-    // so three amounts never have to fit side by side. At the tablet width, three six-figure
-    // amounts side by side would push past the card.
+    // so three amounts never have to fit side by side. Side by side, three six-figure amounts need
+    // a page about 560 px wide; the tablet token is the nearest breakpoint above that.
     @container time-entries (max-width: #{$breakpoint-tablet}) {
       .summary-bar { padding: $spacing-md; }
 
