@@ -72,7 +72,20 @@ describe('TimeEntryListComponent summary panel', () => {
       'amount-billed': '$700.00',
       'amount-unbilled': '$425.00',
     });
-    expect(view.nativeElement.querySelector('.summary-note').textContent).toContain('1 entry has no hourly rate');
+    expect(view.nativeElement.querySelector('.no-rate-note').textContent).toContain('1 entry has no hourly rate');
+  });
+
+  it("reminds the reader that the amounts use today's rates, not the invoiced amounts", async () => {
+    await seedDocument('timeEntries/e1', entry({ status: 'billed' }));
+
+    const view = await open();
+    await waitFor(() => view.componentInstance.ratesLoaded && view.componentInstance.filteredEntries.length === 1);
+    view.detectChanges();
+
+    const note = view.nativeElement.querySelector('.summary-bar .rates-note');
+    expect(note).not.toBeNull();
+    expect(note.textContent).toContain("today's hourly rates");
+    expect(note.textContent).toContain('may differ from its invoice');
   });
 
   it('counts billed entries with no hourly rate in the note', async () => {
@@ -84,7 +97,7 @@ describe('TimeEntryListComponent summary panel', () => {
     view.detectChanges();
 
     expect(panel(view)['amount-billed']).toBe('$0.00');
-    expect(view.nativeElement.querySelector('.summary-note').textContent).toContain('2 entries have no hourly rate');
+    expect(view.nativeElement.querySelector('.no-rate-note').textContent).toContain('2 entries have no hourly rate');
   });
 
   it('follows the status filter: showing only billed entries leaves nothing unbilled', async () => {
@@ -137,7 +150,7 @@ describe('TimeEntryListComponent summary panel', () => {
       'amount-unbilled': '$200.00',
     });
     // The entry with no rate belongs to the other customer, so it is filtered out of the note too.
-    expect(view.nativeElement.querySelector('.summary-note')).toBeNull();
+    expect(view.nativeElement.querySelector('.no-rate-note')).toBeNull();
   });
 
   it('shows "…" for every amount and no rate note while the rates are still loading, then the amounts', async () => {
@@ -154,7 +167,7 @@ describe('TimeEntryListComponent summary panel', () => {
     expect(panel(view)['amount-total']).toBe('…');
     expect(panel(view)['amount-billed']).toBe('…');
     expect(panel(view)['amount-unbilled']).toBe('…');
-    expect(view.nativeElement.querySelector('.summary-note')).toBeNull();
+    expect(view.nativeElement.querySelector('.no-rate-note')).toBeNull();
 
     (page as any).projectsLoaded = true;
     view.detectChanges();
@@ -173,6 +186,6 @@ describe('TimeEntryListComponent summary panel', () => {
     view.detectChanges();
 
     expect(panel(view)['amount-unbilled']).toBe('$6.60');
-    expect(view.nativeElement.querySelector('.summary-note')).toBeNull();
+    expect(view.nativeElement.querySelector('.no-rate-note')).toBeNull();
   });
 });

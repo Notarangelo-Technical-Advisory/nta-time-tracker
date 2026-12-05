@@ -86,8 +86,9 @@ import { Project } from '../../models/project.model';
               </tr>
             </tbody>
           </table>
+          <p class="summary-note rates-note">Amounts use today's hourly rates, so a billed amount may differ from its invoice.</p>
           @if (ratesLoaded && entriesWithoutRate > 0) {
-            <p class="summary-note">
+            <p class="summary-note no-rate-note">
               {{ entriesWithoutRate }} {{ entriesWithoutRate === 1 ? 'entry has' : 'entries have' }} no hourly rate and {{ entriesWithoutRate === 1 ? 'is' : 'are' }} counted as $0
             </p>
           }
